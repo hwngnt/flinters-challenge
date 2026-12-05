@@ -53,6 +53,7 @@ finally, create `PROMPTS.md` in the root of this repository containing all of my
 ## Prompt 8
 
 ```text
-help me to create git repo and push to github
+one thing I noticed while reviewing the ranking step: we're still calling `.sorted().limit(topLimit)` on all campaigns. For 50 campaigns it's instant, but if a dataset has millions of unique campaigns, a bounded `PriorityQueue` of size `topLimit` (`O(U log K)`) would be much better than sorting everything. Can you switch the top-K selection to a bounded `PriorityQueue` (be careful with comparator direction so we evict the worst item in the heap, and keep exact tie-breaking) and re-run `mvn test`?
 ```
+
 

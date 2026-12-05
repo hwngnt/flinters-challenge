@@ -14,7 +14,7 @@ Processes the full **1.04 GB (`26.8M` rows)** dataset in **~0.25 s** with **~64 
 - **Language**: Java 21 (`--release 21`)
 - **Build Tool**: Apache Maven (`3.9+`)
 - **Runtime Dependencies**: **None** — 100% standard JDK (`java.nio`, `java.io`, `java.math`, `java.util.concurrent`)
-- **Test Framework**: JUnit 5 (`org.junit.jupiter:junit-jupiter:5.11.4`, `test` scope only — 55 unit & integration tests)
+- **Test Framework**: JUnit 5 (`org.junit.jupiter:junit-jupiter:5.11.4`, `test` scope only — 56 unit & integration tests)
 
 ---
 
@@ -41,7 +41,7 @@ Processes the full **1.04 GB (`26.8M` rows)** dataset in **~0.25 s** with **~64 
     │       ├── AsciiFieldParser.java           # Zero-allocation ASCII number & calendar validator
     │       ├── CampaignTable.java              # Open-addressing UTF-8 byte-slice hash table
     │       └── ChannelSliceReader.java         # Positional FileChannel line reader (no mmap)
-    └── test/java/vn/flinters/aggregator/       # 55 JUnit 5 unit & end-to-end tests
+    └── test/java/vn/flinters/aggregator/       # 56 JUnit 5 unit & end-to-end tests
 ```
 
 ---
@@ -123,7 +123,7 @@ docker run --rm \
 3. **Exact Decimal Arithmetic & 64-Bit Overflow Safety**
    - Per-campaign `total_impressions` in `ad_data.csv` reach `~13.7 billion`, overflowing 32-bit `int` (`2.14 billion`); all count totals use 64-bit `long`.
    - To avoid allocating `53.6M` `BigDecimal` instances while avoiding IEEE-754 binary floating-point drift, `CampaignAccumulator` sums standard USD `spend` values (up to 4 fractional digits, safe up to `~$461 trillion`) as exact `10^-4` scaled `long`s while tracking `maxSpendScale`, converting to `BigDecimal` once per campaign at the end (with automatic `BigDecimal` fallback for `>4` fractional digits, scientific notation, or extreme magnitudes).
-   - Output CSV values use exact `BigDecimal` `RoundingMode.HALF_UP` formatting (`%.2f` for `total_spend` and `CPA`, `%.4f` for `CTR`, and `null` CPA when `total_conversions == 0`), while rankings sort by full unrounded precision with deterministic `campaign_id` ascending tie-breaking.
+   - Output CSV values use exact `BigDecimal` `RoundingMode.HALF_UP` formatting (`%.2f` for `total_spend` and `CPA`, `%.4f` for `CTR`, and `null` CPA when `total_conversions == 0`), while top-K selection streams campaigns through bounded `PriorityQueue` heaps (`O(U log K)` time, `O(K)` memory) using full unrounded precision and deterministic `campaign_id` ascending tie-breaking.
 
 4. **Strict Validation & Deterministic Multithreaded Diagnostics**
    - Validates the CSV header (handling UTF-8 BOM `\uFEFF` and `\r\n` / `\n` line endings).

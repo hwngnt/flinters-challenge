@@ -15,6 +15,7 @@ import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.PriorityQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -33,14 +34,46 @@ public final class AdPerformanceAggregator {
     private static final long DEFAULT_SLICE_BYTES = 8L * 1024 * 1024; // 8 MiB per work unit
     private static final long[] POW10_SCALE4 = {10_000L, 1_000L, 100L, 10L, 1L};
 
-    private static final Comparator<CampaignMetrics> CTR_DESC_COMPARATOR =
+    private static final Comparator<CampaignMetrics> CTR_BEST_FIRST =
             Comparator.comparingDouble(CampaignMetrics::ctr)
                     .reversed()
                     .thenComparing(CampaignMetrics::campaignId);
 
-    private static final Comparator<CampaignMetrics> CPA_ASC_COMPARATOR =
+    private static final Comparator<CampaignMetrics> CPA_BEST_FIRST =
             Comparator.comparingDouble(CampaignMetrics::cpa)
                     .thenComparing(CampaignMetrics::campaignId);
+
+    /**
+     * Bounded O(U log K) top-K selector backed by a {@link PriorityQueue} of size {@code limit}.
+     * Reversing {@code bestFirst} places the worst currently retained candidate at {@code peek()}
+     * so inferior candidates are rejected in O(1) and displaced worst items are evicted in O(log K).
+     */
+    private static final class TopKSelector<T> {
+        private final int limit;
+        private final Comparator<T> bestFirst;
+        private final PriorityQueue<T> worstAtHeadHeap;
+
+        TopKSelector(int limit, Comparator<T> bestFirst) {
+            this.limit = limit;
+            this.bestFirst = bestFirst;
+            this.worstAtHeadHeap = new PriorityQueue<>(limit, bestFirst.reversed());
+        }
+
+        void offer(T candidate) {
+            if (worstAtHeadHeap.size() < limit) {
+                worstAtHeadHeap.offer(candidate);
+            } else if (bestFirst.compare(candidate, worstAtHeadHeap.peek()) < 0) {
+                worstAtHeadHeap.poll();
+                worstAtHeadHeap.offer(candidate);
+            }
+        }
+
+        List<T> toSortedList() {
+            List<T> sorted = new ArrayList<>(worstAtHeadHeap);
+            sorted.sort(bestFirst);
+            return List.copyOf(sorted);
+        }
+    }
 
     private record SliceWarning(long lineWithinSlice, String reason) {
     }
@@ -339,23 +372,20 @@ public final class AdPerformanceAggregator {
             long processedRows,
             long skippedRows
     ) {
-        List<CampaignMetrics> allMetrics = campaigns.toMetricsList();
+        TopKSelector<CampaignMetrics> topCtrSelector = new TopKSelector<>(topLimit, CTR_BEST_FIRST);
+        TopKSelector<CampaignMetrics> topLowestCpaSelector = new TopKSelector<>(topLimit, CPA_BEST_FIRST);
 
-        List<CampaignMetrics> topCtr = allMetrics.stream()
-                .sorted(CTR_DESC_COMPARATOR)
-                .limit(topLimit)
-                .toList();
-
-        List<CampaignMetrics> topLowestCpa = allMetrics.stream()
-                .filter(metrics -> metrics.totalConversions() > 0L && metrics.cpa() != null)
-                .sorted(CPA_ASC_COMPARATOR)
-                .limit(topLimit)
-                .toList();
+        campaigns.forEachMetrics(metrics -> {
+            topCtrSelector.offer(metrics);
+            if (metrics.totalConversions() > 0L && metrics.cpa() != null) {
+                topLowestCpaSelector.offer(metrics);
+            }
+        });
 
         return new AggregationResult(
-                topCtr,
-                topLowestCpa,
-                allMetrics.size(),
+                topCtrSelector.toSortedList(),
+                topLowestCpaSelector.toSortedList(),
+                campaigns.size(),
                 processedRows,
                 skippedRows
         );

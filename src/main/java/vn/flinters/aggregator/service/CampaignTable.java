@@ -4,9 +4,8 @@ import vn.flinters.aggregator.model.CampaignAccumulator;
 import vn.flinters.aggregator.model.CampaignMetrics;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * Open-addressing hash table mapping UTF-8 {@code campaign_id} byte slices directly
@@ -85,14 +84,12 @@ final class CampaignTable {
         }
     }
 
-    List<CampaignMetrics> toMetricsList() {
-        List<CampaignMetrics> list = new ArrayList<>(size);
+    void forEachMetrics(Consumer<CampaignMetrics> consumer) {
         for (int i = 0; i < keyBytes.length; i++) {
             if (keyBytes[i] != null) {
-                list.add(values[i].toMetrics(keyStrings[i]));
+                consumer.accept(values[i].toMetrics(keyStrings[i]));
             }
         }
-        return list;
     }
 
     private void rehash() {

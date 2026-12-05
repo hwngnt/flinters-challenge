@@ -373,4 +373,36 @@ class AdPerformanceAggregatorTest {
         assertEquals(new BigDecimal("100.00"), metrics.totalSpend());
         assertEquals(20L, metrics.totalConversions());
     }
+
+    @Test
+    void boundedPriorityQueueEvictsWorstItemsAndPreservesBoundaryTieBreaking() throws IOException {
+        // topLimit = 3:
+        // - 1 clear leader (CTR = 0.10, CPA = 1.00)
+        // - 5 tied contenders at the cutoff (CTR = 0.05, CPA = 5.00): Z, M, B, A, D -> must keep A and B
+        // - Several worse campaigns (CTR = 0.01, CPA = 20.00) that must be rejected/evicted
+        Path csv = Files.writeString(tempDir.resolve("topk_heap_eviction.csv"), """
+                campaign_id,date,impressions,clicks,spend,conversions
+                CMP_WORSE_1,2025-01-01,10000,100,200.00,10
+                CMP_TIE_Z,2025-01-01,10000,500,50.00,10
+                CMP_TIE_M,2025-01-01,10000,500,50.00,10
+                CMP_WORSE_2,2025-01-01,10000,200,150.00,10
+                CMP_TIE_B,2025-01-01,10000,500,50.00,10
+                CMP_LEADER,2025-01-01,10000,1000,10.00,10
+                CMP_TIE_D,2025-01-01,10000,500,50.00,10
+                CMP_TIE_A,2025-01-01,10000,500,50.00,10
+                CMP_WORSE_3,2025-01-01,10000,50,300.00,10
+                """);
+
+        AggregationResult result = aggregator.aggregate(csv, 3, null);
+
+        assertEquals(9, result.uniqueCampaigns());
+        assertEquals(
+                List.of("CMP_LEADER", "CMP_TIE_A", "CMP_TIE_B"),
+                result.topCtrCampaigns().stream().map(CampaignMetrics::campaignId).toList()
+        );
+        assertEquals(
+                List.of("CMP_LEADER", "CMP_TIE_A", "CMP_TIE_B"),
+                result.topLowestCpaCampaigns().stream().map(CampaignMetrics::campaignId).toList()
+        );
+    }
 }
