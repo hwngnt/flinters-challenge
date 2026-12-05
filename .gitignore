@@ -1,0 +1,30 @@
+# Maven & Java build artifacts
+target/
+*.class
+*.jar
+*.war
+*.ear
+dependency-reduced-pom.xml
+
+# IDE & OS metadata
+.idea/
+*.iml
+.vscode/
+.settings/
+.project
+.classpath
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+
+# Large input datasets (never commit the ~1GB CSV or archive)
+**/ad_data.csv
+*.zip
+**/*.zip
+
+# Explicitly keep generated top-10 CSV reports in results/
+!results/
+!results/*.csv
+!**/results/*.csv

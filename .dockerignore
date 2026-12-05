@@ -1,0 +1,11 @@
+target/
+.git/
+.idea/
+.vscode/
+*.iml
+*.log
+.DS_Store
+**/ad_data.csv
+**/*.zip
+results/
+fv-sec-001-software-engineer-challenge/
